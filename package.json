@@ -1,0 +1,45 @@
+{
+  "name": "@msbel/openclaw-aegis-signer",
+  "version": "1.0.0",
+  "description": "Ed25519-signed, SHA-256-chained tool-call audit log for OpenClaw — fabrication permanent fix (arXiv 2603.12621)",
+  "type": "module",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "openclaw.plugin.json",
+    "signer/",
+    "README.md",
+    "LICENSE"
+  ],
+  "openclaw": {
+    "extensions": ["./index.js"],
+    "compat": {
+      "pluginApi": ">=2026.3.24-beta.2",
+      "minGatewayVersion": "2026.3.24-beta.2"
+    }
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "aegis",
+    "audit",
+    "ed25519",
+    "tool-call",
+    "agent-security",
+    "fabrication-detection",
+    "alcyone"
+  ],
+  "homepage": "https://github.com/msbel5/openclaw-aegis-signer#readme",
+  "bugs": {
+    "url": "https://github.com/msbel5/openclaw-aegis-signer/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/msbel5/openclaw-aegis-signer.git"
+  },
+  "author": "Muhammet Sıddık Bel <msbel5@gmail.com> (https://msbel.com)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

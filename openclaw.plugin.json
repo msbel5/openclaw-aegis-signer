@@ -1,0 +1,33 @@
+{
+  "id": "aegis-signer",
+  "name": "AEGIS Signer",
+  "description": "Ed25519-sign every tool call into ~/.openclaw/audit-log.jsonl. Phase 3 #2 — fabrication permanent fix.",
+  "kind": "audit",
+  "version": "1.0.0",
+  "author": "alcyone",
+  "homepage": "https://github.com/msbel5/alcyone-experiments/tree/agent/aegis-v1",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "signerPython": {
+        "type": "string",
+        "default": "/home/msbel/.openclaw/aegis/.venv/bin/python",
+        "description": "Path to the Python interpreter with pynacl"
+      },
+      "signerScript": {
+        "type": "string",
+        "default": "/home/msbel/.openclaw/aegis/signer.py",
+        "description": "Path to signer.py"
+      },
+      "events": {
+        "type": "array",
+        "default": ["after_tool_call"],
+        "description": "Hook events to subscribe to"
+      }
+    }
+  }
+}
