@@ -1,13 +1,15 @@
 // AEGIS Signer — canonical OpenClaw plugin (uses definePluginEntry from SDK)
 //
-// Subscribes to after_tool_call (and tool_result_persist as backup) and pipes
-// the event JSON to ~/.openclaw/aegis/signer.py via subprocess. signer.py
-// appends an Ed25519-signed entry to ~/.openclaw/audit-log.jsonl.
+// Subscribes to OpenClaw internal command events and the experimental
+// after_tool_call/tool_result_persist plugin events when present. Each event is
+// piped to ~/.openclaw/aegis/signer.py via subprocess. signer.py appends an
+// Ed25519-signed entry to ~/.openclaw/audit-log.jsonl.
 //
 // Fail-soft: never throw, never block. If signer.py crashes or python is
 // missing, log a warning and let the tool call proceed normally.
 
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { registerInternalHook } from "openclaw/plugin-sdk/hook-runtime";
 import { spawn } from "node:child_process";
 
 const SIGNER_PYTHON = "/home/msbel/.openclaw/aegis/.venv/bin/python";
@@ -44,6 +46,23 @@ function buildPayload(eventType, event) {
   };
 }
 
+function buildCommandPayload(event) {
+  return {
+    type: "command",
+    agent: event?.context?.agentId || process.env.OPENCLAW_AGENT_ID || "main",
+    session_id: event?.sessionKey || "unknown",
+    tool: `openclaw.command.${event?.action || "unknown"}`,
+    input: {
+      action: event?.action || "unknown",
+      sessionKey: event?.sessionKey || "unknown",
+      source: event?.context?.commandSource || "unknown",
+      senderId: event?.context?.senderId || "unknown",
+    },
+    output: null,
+    status: "ok",
+  };
+}
+
 function fireSigner(payload) {
   return new Promise((resolve) => {
     try {
@@ -66,6 +85,14 @@ export default definePluginEntry({
   name: "AEGIS Signer",
   description: "Ed25519-sign every tool call into ~/.openclaw/audit-log.jsonl (Phase 3 #2 — fabrication permanent fix)",
   register(api) {
+    try {
+      registerInternalHook("command", async (event) => {
+        await fireSigner(buildCommandPayload(event));
+      });
+    } catch {
+      /* fail-soft */
+    }
+
     if (!api || typeof api.on !== "function") return;
 
     api.on("after_tool_call", async (event) => {

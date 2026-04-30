@@ -13,24 +13,39 @@ from nacl.signing import SigningKey
 
 LOG_PATH = os.path.expanduser("~/.openclaw/audit-log.jsonl")
 AGENTS_BASE = os.path.expanduser("~/.openclaw/agents")
+PREVIEW_MAX_CHARS = 2000
 
 
 def sha256(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-def get_prev_hash() -> str:
-    if not os.path.exists(LOG_PATH):
+def stable_json(value) -> str:
+    if value is None:
+        return ""
+    try:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    except TypeError:
+        return str(value)
+
+
+def preview(value) -> str:
+    text = stable_json(value)
+    if len(text) > PREVIEW_MAX_CHARS:
+        return text[:PREVIEW_MAX_CHARS] + "...[truncated]"
+    return text
+
+
+def get_prev_hash_from_locked_file(f) -> str:
+    f.seek(0)
+    last_line = b""
+    for line in f:
+        line = line.strip()
+        if line:
+            last_line = line
+    if not last_line:
         return "0" * 64
     try:
-        with open(LOG_PATH, "rb") as f:
-            last_line = b""
-            for line in f:
-                line = line.strip()
-                if line:
-                    last_line = line
-        if not last_line:
-            return "0" * 64
         entry = json.loads(last_line)
         sig_val = entry.get("signature", "")
         return hashlib.sha256(sig_val.encode()).hexdigest()
@@ -61,43 +76,51 @@ def main():
     now_ms = int(time.time() * 1000)
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
-    input_preview = event.get("input_preview", "")
-    output_preview = event.get("output_preview", "")
+    raw_input = event.get("input", event.get("input_preview", ""))
+    raw_output = event.get("output", event.get("output_preview", ""))
+    input_preview = preview(raw_input)
+    output_preview = preview(raw_output)
 
-    input_hash = sha256(input_preview.encode())
-    output_hash = sha256(output_preview.encode())
-    prev_hash = get_prev_hash()
+    input_hash = sha256(stable_json(raw_input).encode())
+    output_hash = sha256(stable_json(raw_output).encode())
 
-    entry = {
-        "seq": now_ms,
-        "ts": ts,
-        "agent": agent_id,
-        "session_id": event.get("session_id", "test"),
-        "tool": event.get("tool", "unknown"),
-        "input_hash": input_hash,
-        "input_preview": input_preview,
-        "output_hash": output_hash,
-        "exit_status": event.get("exit_status", "ok"),
-        "prev_hash": prev_hash,
-    }
-
-    payload = json.dumps(entry, sort_keys=True).encode()
+    os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
 
     try:
-        sk = load_signing_key(agent_id)
-        signed = sk.sign(payload)
-        sig_b64 = base64.b64encode(signed.signature).decode()
-        entry["signature"] = f"ed25519:{sig_b64}"
-    except Exception as e:
-        print(f"[signer] warn: signing failed: {e}", file=sys.stderr)
-        entry["signature"] = "ed25519:UNSIGNED"
-
-    line = json.dumps(entry) + "\n"
-
-    try:
-        with open(LOG_PATH, "a") as f:
+        with open(LOG_PATH, "a+b") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
+            prev_hash = get_prev_hash_from_locked_file(f)
+
+            entry = {
+                "seq": now_ms,
+                "ts": ts,
+                "agent": agent_id,
+                "session_id": event.get("session_id", "test"),
+                "tool": event.get("tool", "unknown"),
+                "input_hash": input_hash,
+                "input_preview": input_preview,
+                "output_hash": output_hash,
+                "output_preview": output_preview,
+                "exit_status": event.get("exit_status", event.get("status", "ok")),
+                "prev_hash": prev_hash,
+            }
+
+            payload = json.dumps(entry, sort_keys=True).encode()
+
+            try:
+                sk = load_signing_key(agent_id)
+                signed = sk.sign(payload)
+                sig_b64 = base64.b64encode(signed.signature).decode()
+                entry["signature"] = f"ed25519:{sig_b64}"
+            except Exception as e:
+                print(f"[signer] warn: signing failed: {e}", file=sys.stderr)
+                entry["signature"] = "ed25519:UNSIGNED"
+
+            line = json.dumps(entry, ensure_ascii=False).encode() + b"\n"
+            f.seek(0, os.SEEK_END)
             f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
             fcntl.flock(f, fcntl.LOCK_UN)
     except Exception as e:
         print(f"[signer] warn: could not write log: {e}", file=sys.stderr)
