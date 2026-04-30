@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1 — 2026-04-30
+
+- Register OpenClaw internal `command` events so command-driven tool activity
+  is signed even when experimental plugin hook events are not emitted.
+- Fix audit-chain races by reading the previous hash under the same file lock
+  used for appending the next record.
+- Hash canonical JSON payloads while keeping bounded previews for inspection.
+- Flush and fsync audit records after each append.
+
 ## 1.0.0 — 2026-04-29
 
 Initial release.
